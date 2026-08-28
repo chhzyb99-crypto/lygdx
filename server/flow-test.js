@@ -17,7 +17,24 @@ async function req(method, url, body) {
   return { ok: r.ok, status: r.status, data };
 }
 
+// 选取一个进行中的场次：优先 existing running 场次，否则新建并启动一个
+async function pickExam() {
+  let r = await req('POST', '/api/admin/login', { password: 'admin888' });
+  if (!r.ok) throw new Error('管理登录失败: ' + JSON.stringify(r.data));
+  const exams = (await req('GET', '/api/admin/exams')).data.exams;
+  const running = exams.find(e => e.status === 'running');
+  if (running) return running.id;
+  r = await req('POST', '/api/admin/exams', { title: '回归测试场次', duration_min: 60, single_count: 20, multi_count: 30, judge_count: 20 });
+  if (!r.ok) throw new Error('创建测试场次失败: ' + JSON.stringify(r.data));
+  const created = (await req('GET', '/api/admin/exams')).data.exams.find(e => e.title === '回归测试场次');
+  r = await req('POST', `/api/admin/exams/${created.id}/start`);
+  if (!r.ok) throw new Error('启动测试场次失败: ' + JSON.stringify(r.data));
+  return created.id;
+}
+
 async function main() {
+  const EXAM_ID = await pickExam();
+  console.log('0 场次准备: 使用场次 id=' + EXAM_ID);
   const phone = '139' + String(Math.floor(Math.random() * 90000000) + 10000000);
   let r = await req('POST', '/api/sms/send', { phone });
   console.log('1 发送验证码:', r.ok, 'devCode=' + r.data.devCode);
@@ -27,7 +44,7 @@ async function main() {
   console.log('2 登录:', r.ok, JSON.stringify(r.data.user));
   if (!r.ok) throw new Error(JSON.stringify(r.data));
 
-  r = await req('POST', '/api/exams/1/start');
+  r = await req('POST', `/api/exams/${EXAM_ID}/start`);
   console.log('3 开考:', r.ok, '题数=' + r.data.questions.length, '剩余秒数=' + r.data.durationSec);
   if (!r.ok) throw new Error(JSON.stringify(r.data));
   const paper = r.data;
@@ -44,7 +61,7 @@ async function main() {
 
   // 恢复测试：重新 start 应返回同一份卷子
   cookie2 = cookie;
-  r = await req('POST', '/api/exams/1/start');
+  r = await req('POST', `/api/exams/${EXAM_ID}/start`);
   console.log('5 恢复答卷:', r.ok, 'resume=' + r.data.resume, 'attemptId一致=' + (r.data.attemptId === paper.attemptId));
 
   r = await req('POST', `/api/attempts/${paper.attemptId}/submit`, { answers, switchCount: 3 });
@@ -98,10 +115,10 @@ async function main() {
   console.log('16 开始场次:', r.ok);
   r = await req('POST', `/api/admin/exams/${testExam.id}/end`);
   console.log('17 结束场次:', r.ok);
-  r = await req('GET', '/api/admin/exams/1/results');
+  r = await req('GET', `/api/admin/exams/${EXAM_ID}/results`);
   console.log('18 成绩明细: ', r.data.list.length, '条，第一名=' + JSON.stringify(r.data.list[0] && { 姓名: r.data.list[0].name, 分数: r.data.list[0].score, 切屏: r.data.list[0].switch_count }));
 
-  const csv = await fetch(BASE + '/api/admin/exams/1/export', { headers: { Cookie: cookie } }).then(x => x.text());
+  const csv = await fetch(BASE + `/api/admin/exams/${EXAM_ID}/export`, { headers: { Cookie: cookie } }).then(x => x.text());
   console.log('19 CSV导出:', csv.split('\n').length - 1, '行数据，预览:', csv.split('\n')[1]);
 
   console.log('\n全部测试通过 ✓');

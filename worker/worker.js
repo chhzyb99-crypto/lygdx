@@ -55,6 +55,16 @@ const HTML_INDEX = `<!DOCTYPE html>
     <div style="text-align:center;margin-top:18px"><button class="btn btn-outline btn-sm" id="btn-logout">退出登录</button></div>
   </div>
 
+  <!-- 考前等待 -->
+  <div id="scr-wait" class="hidden">
+    <div class="card" style="text-align:center;padding:40px 20px">
+      <div style="font-size:18px;font-weight:600;margin-bottom:8px" id="wait-title">考试即将开始</div>
+      <div style="font-size:42px;font-weight:700;color:#0066CC;letter-spacing:4px;margin:20px 0" id="wait-countdown">--:--:--</div>
+      <div style="color:#6B7280;font-size:14px" id="wait-tip">请耐心等待</div>
+    </div>
+    <button class="btn btn-outline btn-block" id="btn-wait-back" style="margin-top:16px">返回场次列表</button>
+  </div>
+
   <!-- 答题 -->
   <div id="scr-quiz" class="hidden">
     <div class="quiz-top">
@@ -74,7 +84,6 @@ const HTML_INDEX = `<!DOCTYPE html>
           <div class="q-head">
             <span class="q-type" id="q-type">单选题</span>
             <span class="q-pts" id="q-pts">1分</span>
-            <span class="q-diff" id="q-diff"></span>
           </div>
           <div class="stem" id="q-stem"></div>
           <div class="opts" id="q-opts"></div>
@@ -90,21 +99,9 @@ const HTML_INDEX = `<!DOCTYPE html>
 
   <!-- 成绩 -->
   <div id="scr-result" class="hidden">
-    <div class="card">
-      <div class="result-hero">
-        <div><span class="score-num" id="r-score">0</span><span class="score-unit"> 分</span></div>
-        <div class="result-sub" id="r-sub"></div>
-      </div>
-      <div class="stat-row">
-        <div class="stat"><b id="r-correct">0</b><span>答对题数</span></div>
-        <div class="stat"><b id="r-wrong">0</b><span>答错题数</span></div>
-        <div class="stat"><b id="r-rate">0%</b><span>正确率</span></div>
-      </div>
-      <div class="tip" id="r-switch"></div>
-    </div>
-    <div class="card" style="margin-top:14px">
-      <div class="card-title">错题解析</div>
-      <div id="r-review"></div>
+    <div class="card" style="text-align:center;padding:40px 20px">
+      <div style="font-size:28px;font-weight:700;color:#1D9E75;margin-bottom:12px">答题结束</div>
+      <div style="color:#6B7280;font-size:15px">感谢您的参与</div>
     </div>
     <button class="btn btn-outline btn-block" id="btn-back" style="margin-top:16px">返回场次列表</button>
   </div>
@@ -193,20 +190,21 @@ const HTML_ADMIN = `<!DOCTYPE html>
     <div id="tab-exams" class="hidden">
       <div class="card">
         <div class="card-title">创建答题场次</div>
-        <div class="filter-bar" style="align-items:flex-end">
+        <div class="filter-bar" style="align-items:flex-end;flex-wrap:wrap">
           <div class="form-item" style="margin:0"><label>场次名称</label><input id="e-title" style="width:220px" placeholder="如：2026年人工智能科普答题"></div>
           <div class="form-item" style="margin:0"><label>总时长(分钟)</label><input id="e-dur" type="number" style="width:90px" value="60"></div>
           <div class="form-item" style="margin:0"><label>单选题数(1分)</label><input id="e-sc" type="number" style="width:80px" value="20"></div>
           <div class="form-item" style="margin:0"><label>多选题数(2分)</label><input id="e-mc" type="number" style="width:80px" value="30"></div>
           <div class="form-item" style="margin:0"><label>判断题数(1分)</label><input id="e-jc" type="number" style="width:80px" value="20"></div>
+          <div class="form-item" style="margin:0"><label>开始时间（可选）</label><input id="e-start" type="datetime-local" style="width:180px"></div>
           <button class="btn btn-sm" id="e-create">创建</button>
         </div>
-        <div class="tip">当前默认配置：70题满分100分。创建后为“未开始”状态，点击“开始”后选手方可进入。</div>
+        <div class="tip">当前默认配置：70题满分100分。创建后为"未开始"状态，点击"开始"后选手方可进入。设置开始时间后，学生端进入场次将显示距离开始时间的倒计时，时间到才能开始答题。</div>
       </div>
       <div class="card">
         <div class="card-title">场次列表</div>
         <table id="e-table">
-          <thead><tr><th>ID</th><th>名称</th><th>配置</th><th>状态</th><th>交卷/参加</th><th>平均分</th><th>操作</th></tr></thead>
+          <thead><tr><th>ID</th><th>名称</th><th>配置</th><th>开始时间</th><th>状态</th><th>交卷/参加</th><th>平均分</th><th>操作</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -491,7 +489,7 @@ const JS_PLAYER = `/* 竞赛端逻辑：登录 → 场次 → 答题（总时长
     }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, data: d }; }); });
   }
   function show(id) {
-    ['scr-login', 'scr-exams', 'scr-quiz', 'scr-result'].forEach(function (s) { $(s).classList.add('hidden'); });
+    ['scr-login', 'scr-exams', 'scr-quiz', 'scr-result', 'scr-wait'].forEach(function (s) { $(s).classList.add('hidden'); });
     $(id).classList.remove('hidden');
     document.body.classList.toggle('quiz-mode', id === 'scr-quiz');
     window.scrollTo(0, 0);
@@ -551,18 +549,38 @@ const JS_PLAYER = `/* 竞赛端逻辑：登录 → 场次 → 答题（总时长
         var totalScore = e.single_count + e.multi_count * 2 + e.judge_count;
         var statusHtml = e.status === 'running' ? '<span class="badge badge-run">进行中</span>' : '<span class="badge badge-end">已结束</span>';
         var right = '';
+        var timeInfo = '';
+        if (e.start_time) {
+          var st = new Date(String(e.start_time).replace(/-/g, '/')).getTime();
+          var nowMs = Date.now();
+          if (nowMs < st) {
+            timeInfo = '<div class="meta" style="color:#0066CC">开始时间：' + e.start_time + '（未开始）</div>';
+          } else {
+            timeInfo = '<div class="meta" style="color:#1D9E75">开始时间：' + e.start_time + '</div>';
+          }
+        }
         if (e.myAttempt && e.myAttempt.submitted) {
-          right = '<div><span class="badge badge-score">' + e.myAttempt.score + '分</span><br><button class="btn btn-outline btn-sm" style="margin-top:8px" data-rv="' + e.myAttempt.id + '">查看成绩</button></div>';
+          right = '<button class="btn btn-outline btn-sm" data-rv="' + e.myAttempt.id + '">查看记录</button>';
         } else if (e.status === 'running') {
-          right = '<button class="btn btn-sm" data-go="' + e.id + '">进入答题</button>';
+          right = '<button class="btn btn-sm" data-go="' + e.id + '" data-st="' + (e.start_time || '') + '">进入答题</button>';
         }
         html += '<div class="exam-item"><div class="exam-info"><h3>' + statusHtml + e.title + '</h3>' +
-          '<div class="meta">共 ' + totalQ + ' 题（单选' + e.single_count + '·多选' + e.multi_count + '·判断' + e.judge_count + '），满分 ' + totalScore + ' 分，限时 ' + e.duration_min + ' 分钟</div></div>' + right + '</div>';
+          '<div class="meta">共 ' + totalQ + ' 题（单选' + e.single_count + '·多选' + e.multi_count + '·判断' + e.judge_count + '），满分 ' + totalScore + ' 分，限时 ' + e.duration_min + ' 分钟</div>' + timeInfo + '</div>' + right + '</div>';
       });
       $('exam-list').innerHTML = html;
       show('scr-exams');
       Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function (b) {
-        b.onclick = function () { startExam(b.getAttribute('data-go')); };
+        b.onclick = function () {
+          var st = b.getAttribute('data-st');
+          if (st) {
+            var stMs = new Date(st.replace(/-/g, '/')).getTime();
+            if (Date.now() < stMs) {
+              waitExam(b.getAttribute('data-go'), st);
+              return;
+            }
+          }
+          startExam(b.getAttribute('data-go'));
+        };
       });
       Array.prototype.forEach.call(document.querySelectorAll('[data-rv]'), function (b) {
         b.onclick = function () { loadResult(b.getAttribute('data-rv')); };
@@ -582,7 +600,7 @@ const JS_PLAYER = `/* 竞赛端逻辑：登录 → 场次 → 答题（总时长
   function startExam(examId) {
     api('POST', '/api/exams/' + examId + '/start').then(function (r) {
       if (!r.ok) {
-        if (r.data && r.data.result) { renderResult(r.data.result); }
+        if (r.data && r.data.result) { renderResult(); }
         else { alert(r.data.error || '进入失败'); }
         return;
       }
@@ -631,7 +649,6 @@ const JS_PLAYER = `/* 竞赛端逻辑：登录 → 场次 → 答题（总时长
     tEl.textContent = TYPE_NAME[q.type] + (q.type === 'multi' ? '（多选）' : '');
     tEl.className = 'q-type ' + q.type;
     $('q-pts').textContent = q.points + ' 分' + (q.type === 'multi' ? '，全部选对才得分' : '');
-    $('q-diff').textContent = q.difficulty === 1 ? '基础' : q.difficulty === 2 ? '进阶' : '挑战';
     $('q-stem').textContent = q.stem;
     var sel = answers[cur] || [];
     var html = '';
@@ -728,7 +745,7 @@ const JS_PLAYER = `/* 竞赛端逻辑：登录 → 场次 → 答题（总时长
     if (auto) saveDraft();
     api('POST', '/api/attempts/' + quiz.attemptId + '/submit', { answers: answers, switchCount: switchCount }).then(function (r) {
       if (!r.ok && !r.data.result) { $('quiz-err').textContent = r.data.error || '交卷失败，请重试'; return; }
-      renderResult(r.data.result);
+      renderResult();
     });
   }
 
@@ -746,42 +763,46 @@ const JS_PLAYER = `/* 竞赛端逻辑：登录 → 场次 → 答题（总时长
   function loadResult(attemptId) {
     api('GET', '/api/attempts/' + attemptId + '/result').then(function (r) {
       if (!r.ok) { alert(r.data.error || '加载失败'); return; }
-      renderResult(r.data.result, r.data.switchCount);
+      renderResult();
     });
   }
 
   function renderResult(result, sw) {
     quiz = null; answers = []; clearInterval(tick);
-    var d = result.detail || [];
-    var correct = result.correctCount || 0;
-    var total = result.total || d.length;
-    $('r-score').textContent = result.score;
-    $('r-sub').textContent = '共 ' + total + ' 题，答对 ' + correct + ' 题';
-    $('r-correct').textContent = correct;
-    $('r-wrong').textContent = total - correct;
-    $('r-rate').textContent = total ? Math.round(correct / total * 100) + '%' : '0%';
-    var swText = (sw == null ? 0 : sw);
-    $('r-switch').textContent = swText > 3 ? '提示：本场答题切屏 ' + swText + ' 次，已记录' : '';
-    var wrong = d.filter(function (x) { return !x.correct; });
-    var html = '';
-    if (!wrong.length) html = '<div style="text-align:center;color:#1D9E75;padding:14px 0">全部答对，太棒了！</div>';
-    wrong.forEach(function (x) {
-      var optsHtml = '';
-      x.options.forEach(function (o, i) {
-        var cls = '';
-        if (x.answer.indexOf(i) >= 0) cls = 'correct';
-        else if (x.selected.indexOf(i) >= 0) cls = 'chosen-wrong';
-        optsHtml += '<div class="rv-opt ' + cls + '">' + LETTERS[i] + '. ' + escapeHtml(o) + '</div>';
-      });
-      html += '<div class="rv-item"><div class="rv-tag"><span class="w">答错</span> · ' + TYPE_NAME[x.type] + ' · ' + x.points + '分</div>' +
-        '<div class="rv-stem">' + escapeHtml(x.stem) + '</div>' + optsHtml +
-        (x.explanation ? '<div class="rv-exp">解析：' + escapeHtml(x.explanation) + '</div>' : '') + '</div>';
-    });
-    $('r-review').innerHTML = html;
     show('scr-result');
   }
 
   $('btn-back').onclick = function () { loadExams(); };
+
+  /* ---------- 考前等待 ---------- */
+  var waitTimer = null;
+  var waitExamId = null;
+  function waitExam(examId, startTime) {
+    show('scr-wait');
+    updateWait(examId, startTime);
+    clearInterval(waitTimer);
+    waitTimer = setInterval(function () { updateWait(examId, startTime); }, 1000);
+  }
+  function updateWait(examId, startTime) {
+    var st = new Date(String(startTime).replace(/-/g, '/')).getTime();
+    var nowMs = Date.now();
+    if (nowMs >= st) {
+      clearInterval(waitTimer);
+      startExam(examId);
+      return;
+    }
+    var diff = Math.max(0, Math.floor((st - nowMs) / 1000));
+    var dd = Math.floor(diff / 86400);
+    var hh = Math.floor((diff % 86400) / 3600);
+    var mm = Math.floor((diff % 3600) / 60);
+    var ss = diff % 60;
+    var txt = (dd > 0 ? (dd < 10 ? '0' : '') + dd + ':' : '') +
+      (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss;
+    $('wait-countdown').textContent = txt;
+    $('wait-title').textContent = '考试即将开始';
+    $('wait-tip').textContent = '开始时间：' + startTime + '，请耐心等待，时间到后自动进入答题';
+  }
+  $('btn-wait-back').onclick = function () { clearInterval(waitTimer); loadExams(); };
 
   api('GET', '/api/me').then(function (r) { if (r.ok) loadExams(); });
 })();
@@ -982,12 +1003,14 @@ const JS_ADMIN = `/* 管理后台逻辑 */
         if (e.status === 'running') ops = '<button class="btn btn-danger btn-sm" data-end="' + e.id + '">结束</button> ';
         ops += '<button class="btn btn-outline btn-sm" data-res="' + e.id + '" data-rt="' + esc(e.title) + '">成绩</button> ' +
           '<a class="btn btn-outline btn-sm" href="/api/admin/exams/' + e.id + '/export" style="text-decoration:none">导出CSV</a>';
+        var stTxt = e.start_time ? esc(e.start_time) : '-';
         html += '<tr><td>' + e.id + '</td><td>' + esc(e.title) + '</td>' +
           '<td>' + e.single_count + '单+' + e.multi_count + '多+' + e.judge_count + '判 / ' + e.duration_min + '分钟</td>' +
+          '<td>' + stTxt + '</td>' +
           '<td><span class="status-dot ' + dot + '"></span>' + STATUS[e.status] + '</td>' +
           '<td>' + e.submitted + ' / ' + e.attempts + '</td><td>' + (e.avgScore == null ? '-' : e.avgScore) + '</td><td style="white-space:nowrap">' + ops + '</td></tr>';
       });
-      $('e-table').querySelector('tbody').innerHTML = html || '<tr><td colspan="7" style="text-align:center;color:#6B7280">暂无场次</td></tr>';
+      $('e-table').querySelector('tbody').innerHTML = html || '<tr><td colspan="8" style="text-align:center;color:#6B7280">暂无场次</td></tr>';
       Array.prototype.forEach.call(document.querySelectorAll('[data-start]'), function (b) {
         b.onclick = function () {
           api('POST', '/api/admin/exams/' + b.getAttribute('data-start') + '/start').then(function (r) {
@@ -1026,11 +1049,13 @@ const JS_ADMIN = `/* 管理后台逻辑 */
       duration_min: Number($('e-dur').value),
       single_count: Number($('e-sc').value),
       multi_count: Number($('e-mc').value),
-      judge_count: Number($('e-jc').value)
+      judge_count: Number($('e-jc').value),
+      start_time: $('e-start').value || null
     };
     api('POST', '/api/admin/exams', body).then(function (r) {
       if (!r.ok) { alert(r.data.error || '创建失败'); return; }
       $('e-title').value = '';
+      $('e-start').value = '';
       loadExams();
     });
   };
@@ -1310,7 +1335,7 @@ async function handleApi(req, env, u) {
   if (method === 'GET' && p === '/api/exams') {
     const s = await currentPlayer(req, env);
     if (!s) return jsonResponse(401, { error: '未登录' });
-    const exams = (await db.prepare("SELECT id, title, duration_min, single_count, multi_count, judge_count, status, started_at, ended_at FROM exams WHERE status IN ('running','ended') ORDER BY id DESC").all()).results;
+    const exams = (await db.prepare("SELECT id, title, duration_min, single_count, multi_count, judge_count, status, start_time, started_at, ended_at FROM exams WHERE status IN ('running','ended') ORDER BY id DESC").all()).results;
     for (const e of exams) {
       const a = await db.prepare('SELECT id, submitted_at, score FROM attempts WHERE exam_id=? AND user_id=?').bind(e.id, s.uid).first();
       e.myAttempt = a ? { id: a.id, submitted: !!a.submitted_at, score: a.score } : null;
@@ -1517,11 +1542,12 @@ async function handleApi(req, env, u) {
     const b = await readBody(req);
     const title = String(b && b.title || '').trim();
     const dur = parseInt(b && b.duration_min), sc = parseInt(b && b.single_count), mc = parseInt(b && b.multi_count), jc = parseInt(b && b.judge_count);
+    const startTime = b && b.start_time ? String(b.start_time).trim() : null;
     if (!title) return jsonResponse(400, { error: '请填写场次名称' });
     if (!(dur >= 5 && dur <= 300)) return jsonResponse(400, { error: '时长需在5-300分钟之间' });
     if (!(sc >= 0 && mc >= 0 && jc >= 0) || sc + mc + jc < 1) return jsonResponse(400, { error: '题数配置不合法' });
     if (sc * 1 + mc * 2 + jc * 1 > 100) return jsonResponse(400, { error: '当前配置满分为 ' + (sc + mc * 2 + jc) + ' 分，超过100分' });
-    await db.prepare('INSERT INTO exams (title, duration_min, single_count, multi_count, judge_count) VALUES (?,?,?,?,?)').bind(title, dur, sc, mc, jc).run();
+    await db.prepare('INSERT INTO exams (title, duration_min, single_count, multi_count, judge_count, start_time) VALUES (?,?,?,?,?,?)').bind(title, dur, sc, mc, jc, startTime).run();
     return jsonResponse(200, { ok: true });
   }
 
@@ -1577,7 +1603,7 @@ async function initDB(env) {
     db.prepare('CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT UNIQUE NOT NULL, name TEXT DEFAULT \'\', created_at TEXT DEFAULT (datetime(\'now\',\'localtime\')))'),
     db.prepare('CREATE TABLE IF NOT EXISTS sms_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT NOT NULL, code TEXT NOT NULL, expires_at INTEGER NOT NULL, used INTEGER DEFAULT 0, created_at TEXT DEFAULT (datetime(\'now\',\'localtime\')))'),
     db.prepare('CREATE TABLE IF NOT EXISTS questions (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL CHECK(type IN (\'single\',\'multi\',\'judge\')), category TEXT NOT NULL, difficulty INTEGER NOT NULL CHECK(difficulty IN (1,2,3)), stem TEXT NOT NULL, options TEXT NOT NULL, answer TEXT NOT NULL, explanation TEXT DEFAULT \'\', enabled INTEGER DEFAULT 1, created_at TEXT DEFAULT (datetime(\'now\',\'localtime\')))'),
-    db.prepare('CREATE TABLE IF NOT EXISTS exams (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, duration_min INTEGER NOT NULL DEFAULT 60, single_count INTEGER NOT NULL DEFAULT 20, multi_count INTEGER NOT NULL DEFAULT 30, judge_count INTEGER NOT NULL DEFAULT 20, status TEXT NOT NULL DEFAULT \'created\' CHECK(status IN (\'created\',\'running\',\'ended\')), created_at TEXT DEFAULT (datetime(\'now\',\'localtime\')), started_at TEXT, ended_at TEXT)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS exams (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, duration_min INTEGER NOT NULL DEFAULT 60, single_count INTEGER NOT NULL DEFAULT 20, multi_count INTEGER NOT NULL DEFAULT 30, judge_count INTEGER NOT NULL DEFAULT 20, status TEXT NOT NULL DEFAULT \'created\' CHECK(status IN (\'created\',\'running\',\'ended\')), start_time TEXT, end_time TEXT, created_at TEXT DEFAULT (datetime(\'now\',\'localtime\')), started_at TEXT, ended_at TEXT)'),
     db.prepare('CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, exam_id INTEGER NOT NULL, user_id INTEGER NOT NULL, paper TEXT NOT NULL, draft TEXT DEFAULT \'[]\', switch_count INTEGER DEFAULT 0, started_at INTEGER NOT NULL, deadline INTEGER NOT NULL, submitted_at TEXT, score REAL, detail TEXT, UNIQUE(exam_id, user_id))'),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_questions_type ON questions(type, difficulty, enabled)'),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_attempts_exam ON attempts(exam_id)'),

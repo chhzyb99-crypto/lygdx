@@ -11,7 +11,7 @@
     }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, data: d }; }); });
   }
   function show(id) {
-    ['scr-login', 'scr-exams', 'scr-quiz', 'scr-result'].forEach(function (s) { $(s).classList.add('hidden'); });
+    ['scr-login', 'scr-exams', 'scr-quiz', 'scr-result', 'scr-wait'].forEach(function (s) { $(s).classList.add('hidden'); });
     $(id).classList.remove('hidden');
     document.body.classList.toggle('quiz-mode', id === 'scr-quiz');
     window.scrollTo(0, 0);
@@ -71,18 +71,38 @@
         var totalScore = e.single_count + e.multi_count * 2 + e.judge_count;
         var statusHtml = e.status === 'running' ? '<span class="badge badge-run">进行中</span>' : '<span class="badge badge-end">已结束</span>';
         var right = '';
+        var timeInfo = '';
+        if (e.start_time) {
+          var st = new Date(String(e.start_time).replace(/-/g, '/')).getTime();
+          var nowMs = Date.now();
+          if (nowMs < st) {
+            timeInfo = '<div class="meta" style="color:#0066CC">开始时间：' + e.start_time + '（未开始）</div>';
+          } else {
+            timeInfo = '<div class="meta" style="color:#1D9E75">开始时间：' + e.start_time + '</div>';
+          }
+        }
         if (e.myAttempt && e.myAttempt.submitted) {
-          right = '<div><span class="badge badge-score">' + e.myAttempt.score + '分</span><br><button class="btn btn-outline btn-sm" style="margin-top:8px" data-rv="' + e.myAttempt.id + '">查看成绩</button></div>';
+          right = '<button class="btn btn-outline btn-sm" data-rv="' + e.myAttempt.id + '">查看记录</button>';
         } else if (e.status === 'running') {
-          right = '<button class="btn btn-sm" data-go="' + e.id + '">进入答题</button>';
+          right = '<button class="btn btn-sm" data-go="' + e.id + '" data-st="' + (e.start_time || '') + '">进入答题</button>';
         }
         html += '<div class="exam-item"><div class="exam-info"><h3>' + statusHtml + e.title + '</h3>' +
-          '<div class="meta">共 ' + totalQ + ' 题（单选' + e.single_count + '·多选' + e.multi_count + '·判断' + e.judge_count + '），满分 ' + totalScore + ' 分，限时 ' + e.duration_min + ' 分钟</div></div>' + right + '</div>';
+          '<div class="meta">共 ' + totalQ + ' 题（单选' + e.single_count + '·多选' + e.multi_count + '·判断' + e.judge_count + '），满分 ' + totalScore + ' 分，限时 ' + e.duration_min + ' 分钟</div>' + timeInfo + '</div>' + right + '</div>';
       });
       $('exam-list').innerHTML = html;
       show('scr-exams');
       Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function (b) {
-        b.onclick = function () { startExam(b.getAttribute('data-go')); };
+        b.onclick = function () {
+          var st = b.getAttribute('data-st');
+          if (st) {
+            var stMs = new Date(st.replace(/-/g, '/')).getTime();
+            if (Date.now() < stMs) {
+              waitExam(b.getAttribute('data-go'), st);
+              return;
+            }
+          }
+          startExam(b.getAttribute('data-go'));
+        };
       });
       Array.prototype.forEach.call(document.querySelectorAll('[data-rv]'), function (b) {
         b.onclick = function () { loadResult(b.getAttribute('data-rv')); };
@@ -102,7 +122,7 @@
   function startExam(examId) {
     api('POST', '/api/exams/' + examId + '/start').then(function (r) {
       if (!r.ok) {
-        if (r.data && r.data.result) { renderResult(r.data.result); }
+        if (r.data && r.data.result) { renderResult(); }
         else { alert(r.data.error || '进入失败'); }
         return;
       }
@@ -151,7 +171,6 @@
     tEl.textContent = TYPE_NAME[q.type] + (q.type === 'multi' ? '（多选）' : '');
     tEl.className = 'q-type ' + q.type;
     $('q-pts').textContent = q.points + ' 分' + (q.type === 'multi' ? '，全部选对才得分' : '');
-    $('q-diff').textContent = q.difficulty === 1 ? '基础' : q.difficulty === 2 ? '进阶' : '挑战';
     $('q-stem').textContent = q.stem;
     var sel = answers[cur] || [];
     var html = '';
@@ -248,7 +267,7 @@
     if (auto) saveDraft();
     api('POST', '/api/attempts/' + quiz.attemptId + '/submit', { answers: answers, switchCount: switchCount }).then(function (r) {
       if (!r.ok && !r.data.result) { $('quiz-err').textContent = r.data.error || '交卷失败，请重试'; return; }
-      renderResult(r.data.result);
+      renderResult();
     });
   }
 
@@ -266,42 +285,45 @@
   function loadResult(attemptId) {
     api('GET', '/api/attempts/' + attemptId + '/result').then(function (r) {
       if (!r.ok) { alert(r.data.error || '加载失败'); return; }
-      renderResult(r.data.result, r.data.switchCount);
+      renderResult();
     });
   }
 
   function renderResult(result, sw) {
     quiz = null; answers = []; clearInterval(tick);
-    var d = result.detail || [];
-    var correct = result.correctCount || 0;
-    var total = result.total || d.length;
-    $('r-score').textContent = result.score;
-    $('r-sub').textContent = '共 ' + total + ' 题，答对 ' + correct + ' 题';
-    $('r-correct').textContent = correct;
-    $('r-wrong').textContent = total - correct;
-    $('r-rate').textContent = total ? Math.round(correct / total * 100) + '%' : '0%';
-    var swText = (sw == null ? 0 : sw);
-    $('r-switch').textContent = swText > 3 ? '提示：本场答题切屏 ' + swText + ' 次，已记录' : '';
-    var wrong = d.filter(function (x) { return !x.correct; });
-    var html = '';
-    if (!wrong.length) html = '<div style="text-align:center;color:#1D9E75;padding:14px 0">全部答对，太棒了！</div>';
-    wrong.forEach(function (x) {
-      var optsHtml = '';
-      x.options.forEach(function (o, i) {
-        var cls = '';
-        if (x.answer.indexOf(i) >= 0) cls = 'correct';
-        else if (x.selected.indexOf(i) >= 0) cls = 'chosen-wrong';
-        optsHtml += '<div class="rv-opt ' + cls + '">' + LETTERS[i] + '. ' + escapeHtml(o) + '</div>';
-      });
-      html += '<div class="rv-item"><div class="rv-tag"><span class="w">答错</span> · ' + TYPE_NAME[x.type] + ' · ' + x.points + '分</div>' +
-        '<div class="rv-stem">' + escapeHtml(x.stem) + '</div>' + optsHtml +
-        (x.explanation ? '<div class="rv-exp">解析：' + escapeHtml(x.explanation) + '</div>' : '') + '</div>';
-    });
-    $('r-review').innerHTML = html;
     show('scr-result');
   }
 
   $('btn-back').onclick = function () { loadExams(); };
+
+  /* ---------- 考前等待 ---------- */
+  var waitTimer = null;
+  function waitExam(examId, startTime) {
+    show('scr-wait');
+    updateWait(examId, startTime);
+    clearInterval(waitTimer);
+    waitTimer = setInterval(function () { updateWait(examId, startTime); }, 1000);
+  }
+  function updateWait(examId, startTime) {
+    var st = new Date(String(startTime).replace(/-/g, '/')).getTime();
+    var nowMs = Date.now();
+    if (nowMs >= st) {
+      clearInterval(waitTimer);
+      startExam(examId);
+      return;
+    }
+    var diff = Math.max(0, Math.floor((st - nowMs) / 1000));
+    var dd = Math.floor(diff / 86400);
+    var hh = Math.floor((diff % 86400) / 3600);
+    var mm = Math.floor((diff % 3600) / 60);
+    var ss = diff % 60;
+    var txt = (dd > 0 ? (dd < 10 ? '0' : '') + dd + ':' : '') +
+      (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss;
+    $('wait-countdown').textContent = txt;
+    $('wait-title').textContent = '考试即将开始';
+    $('wait-tip').textContent = '开始时间：' + startTime + '，请耐心等待，时间到后自动进入答题';
+  }
+  $('btn-wait-back').onclick = function () { clearInterval(waitTimer); loadExams(); };
 
   api('GET', '/api/me').then(function (r) { if (r.ok) loadExams(); });
 })();

@@ -88,21 +88,35 @@ function serveStatic(req, res, pathname) {
   });
 }
 
-function pickQuestions(type, n) {
-  const easy = Math.round(n * 0.35), hard = Math.round(n * 0.2);
-  const buckets = [[1, easy], [2, n - easy - hard], [3, hard]];
+// 从候选池按难度比例（基础35% / 进阶45% / 挑战20%）抽取 k 题
+function pickFromPool(rows, k) {
+  const easy = Math.round(k * 0.35), hard = Math.round(k * 0.2);
+  const buckets = [[1, easy], [2, k - easy - hard], [3, hard]];
   const picked = [];
-  for (const [d, k] of buckets) {
-    if (k <= 0) continue;
-    const rows = db.prepare('SELECT * FROM questions WHERE type=? AND difficulty=? AND enabled=1').all(type, d);
-    picked.push(...shuffle(rows).slice(0, k));
+  for (const [d, cnt] of buckets) {
+    if (cnt <= 0) continue;
+    picked.push(...shuffle(rows.filter(r => r.difficulty === d)).slice(0, cnt));
   }
+  if (picked.length < k) {
+    const have = new Set(picked.map(q => q.id));
+    picked.push(...shuffle(rows.filter(q => !have.has(q.id))).slice(0, k - picked.length));
+  }
+  return picked;
+}
+
+// 每种题型内：连云港政策题（lyg_policy）占比 10%，其余从非政策题库抽取；
+// 两部分各自保持难度 35/45/20 分布；默认 20/30/20 卷 → 政策题 2/3/2 共 7 题，正好占 10%
+function pickQuestions(type, n) {
+  const rows = db.prepare('SELECT * FROM questions WHERE type=? AND enabled=1').all(type);
+  const lyg = rows.filter(r => r.category === 'lyg_policy');
+  const other = rows.filter(r => r.category !== 'lyg_policy');
+  const lygTarget = Math.round(n * 0.1);
+  const picked = [...pickFromPool(lyg, lygTarget), ...pickFromPool(other, n - lygTarget)];
   if (picked.length < n) {
     const have = new Set(picked.map(q => q.id));
-    const rest = shuffle(db.prepare('SELECT * FROM questions WHERE type=? AND enabled=1').all(type)).filter(q => !have.has(q.id));
-    picked.push(...rest.slice(0, n - picked.length));
+    picked.push(...shuffle(rows.filter(q => !have.has(q.id))).slice(0, n - picked.length));
   }
-  return shuffle(picked).slice(0, n);
+  return shuffle(picked);
 }
 
 function buildPaper(exam) {
@@ -219,7 +233,7 @@ async function handleApi(req, res, u) {
   // ---------- 玩家：场次与答题 ----------
   if (method === 'GET' && p === '/api/exams') {
     const s = currentPlayer(req); if (!s) return json(res, 401, { error: '未登录' });
-    const exams = db.prepare("SELECT id, title, duration_min, single_count, multi_count, judge_count, status, started_at, ended_at FROM exams WHERE status IN ('running','ended') ORDER BY id DESC").all();
+    const exams = db.prepare("SELECT id, title, duration_min, single_count, multi_count, judge_count, status, start_time, started_at, ended_at FROM exams WHERE status IN ('running','ended') ORDER BY id DESC").all();
     for (const e of exams) {
       const a = db.prepare('SELECT id, submitted_at, score FROM attempts WHERE exam_id=? AND user_id=?').get(e.id, s.uid);
       e.myAttempt = a ? { id: a.id, submitted: !!a.submitted_at, score: a.score } : null;
@@ -419,11 +433,12 @@ async function handleApi(req, res, u) {
     const b = await readBody(req);
     const title = String(b && b.title || '').trim();
     const dur = parseInt(b && b.duration_min), sc = parseInt(b && b.single_count), mc = parseInt(b && b.multi_count), jc = parseInt(b && b.judge_count);
+    const startTime = b && b.start_time ? String(b.start_time).trim() : null;
     if (!title) return json(res, 400, { error: '请填写场次名称' });
     if (!(dur >= 5 && dur <= 300)) return json(res, 400, { error: '时长需在5-300分钟之间' });
     if (!(sc >= 0 && mc >= 0 && jc >= 0) || sc + mc + jc < 1) return json(res, 400, { error: '题数配置不合法' });
     if (sc * 1 + mc * 2 + jc * 1 > 100) return json(res, 400, { error: `当前配置满分为 ${sc + mc * 2 + jc} 分，超过100分` });
-    db.prepare('INSERT INTO exams (title, duration_min, single_count, multi_count, judge_count) VALUES (?,?,?,?,?)').run(title, dur, sc, mc, jc);
+    db.prepare('INSERT INTO exams (title, duration_min, single_count, multi_count, judge_count, start_time) VALUES (?,?,?,?,?,?)').run(title, dur, sc, mc, jc, startTime);
     return json(res, 200, { ok: true });
   }
 
@@ -437,6 +452,7 @@ async function handleApi(req, res, u) {
         const have = db.prepare('SELECT COUNT(*) c FROM questions WHERE type=? AND enabled=1').get(t).c;
         if (have < n) return json(res, 400, { error: `题库${t === 'single' ? '单选' : t === 'multi' ? '多选' : '判断'}题仅 ${have} 题，不足 ${n} 题` });
       }
+      // 如果设了 start_time/end_time，开始时自动设为 running 状态
       db.prepare("UPDATE exams SET status='running', started_at=datetime('now','localtime'), ended_at=NULL WHERE id=?").run(exam.id);
     } else {
       db.prepare("UPDATE exams SET status='ended', ended_at=datetime('now','localtime') WHERE id=?").run(exam.id);

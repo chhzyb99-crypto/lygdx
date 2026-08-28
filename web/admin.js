@@ -194,12 +194,14 @@
         if (e.status === 'running') ops = '<button class="btn btn-danger btn-sm" data-end="' + e.id + '">结束</button> ';
         ops += '<button class="btn btn-outline btn-sm" data-res="' + e.id + '" data-rt="' + esc(e.title) + '">成绩</button> ' +
           '<a class="btn btn-outline btn-sm" href="/api/admin/exams/' + e.id + '/export" style="text-decoration:none">导出CSV</a>';
+        var stTxt = e.start_time ? esc(e.start_time) : '-';
         html += '<tr><td>' + e.id + '</td><td>' + esc(e.title) + '</td>' +
           '<td>' + e.single_count + '单+' + e.multi_count + '多+' + e.judge_count + '判 / ' + e.duration_min + '分钟</td>' +
+          '<td>' + stTxt + '</td>' +
           '<td><span class="status-dot ' + dot + '"></span>' + STATUS[e.status] + '</td>' +
           '<td>' + e.submitted + ' / ' + e.attempts + '</td><td>' + (e.avgScore == null ? '-' : e.avgScore) + '</td><td style="white-space:nowrap">' + ops + '</td></tr>';
       });
-      $('e-table').querySelector('tbody').innerHTML = html || '<tr><td colspan="7" style="text-align:center;color:#6B7280">暂无场次</td></tr>';
+      $('e-table').querySelector('tbody').innerHTML = html || '<tr><td colspan="8" style="text-align:center;color:#6B7280">暂无场次</td></tr>';
       Array.prototype.forEach.call(document.querySelectorAll('[data-start]'), function (b) {
         b.onclick = function () {
           api('POST', '/api/admin/exams/' + b.getAttribute('data-start') + '/start').then(function (r) {
@@ -238,11 +240,13 @@
       duration_min: Number($('e-dur').value),
       single_count: Number($('e-sc').value),
       multi_count: Number($('e-mc').value),
-      judge_count: Number($('e-jc').value)
+      judge_count: Number($('e-jc').value),
+      start_time: $('e-start').value || null
     };
     api('POST', '/api/admin/exams', body).then(function (r) {
       if (!r.ok) { alert(r.data.error || '创建失败'); return; }
       $('e-title').value = '';
+      $('e-start').value = '';
       loadExams();
     });
   };
