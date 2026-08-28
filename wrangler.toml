@@ -1,0 +1,13 @@
+name = "quiz-system"
+main = "worker/worker.js"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "quiz-db"
+database_id = "d3c77350-87cb-47c7-911d-4afbe97082a0"
+
+[[kv_namespaces]]
+binding = "QUIZ_KV"
+id = "1eff131c1f9e4445839ca6dd39a78b59"

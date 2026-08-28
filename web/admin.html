@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>答题系统管理后台</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="page page-admin">
+
+  <!-- 登录 -->
+  <div id="a-login">
+    <div class="brand"><h1>答题系统管理后台</h1><p>连云港市住房和城乡建设局</p></div>
+    <div class="card" style="max-width:380px;margin:0 auto">
+      <div class="form-item">
+        <label>管理密码</label>
+        <input id="a-pass" type="password" placeholder="请输入管理密码">
+      </div>
+      <div class="error-msg" id="a-err"></div>
+      <button class="btn btn-block" id="a-btn-login">登 录</button>
+    </div>
+  </div>
+
+  <!-- 主界面 -->
+  <div id="a-main" class="hidden">
+    <div class="tabs">
+      <button class="active" data-tab="stats">数据总览</button>
+      <button data-tab="questions">题库管理</button>
+      <button data-tab="exams">场次管理</button>
+      <button data-tab="account">账号设置</button>
+    </div>
+
+    <div id="tab-stats">
+      <div class="card">
+        <div class="card-title">题库与系统概况</div>
+        <div class="stats-grid" id="stats-grid"></div>
+      </div>
+    </div>
+
+    <div id="tab-questions" class="hidden">
+      <div class="card">
+        <div class="filter-bar">
+          <select id="f-type">
+            <option value="">全部题型</option><option value="single">单选题</option>
+            <option value="multi">多选题</option><option value="judge">判断题</option>
+          </select>
+          <select id="f-cat">
+            <option value="">全部分类</option><option value="lyg_policy">连云港政策</option>
+            <option value="ai_office">AI办公科普</option><option value="ai_general">通用AI常识</option>
+            <option value="other">其他</option>
+          </select>
+          <select id="f-diff">
+            <option value="">全部难度</option><option value="1">基础</option>
+            <option value="2">进阶</option><option value="3">挑战</option>
+          </select>
+          <input id="f-kw" placeholder="搜索题干关键词">
+          <button class="btn btn-sm" id="f-search">搜索</button>
+          <button class="btn btn-sm" id="q-add">+ 新增题目</button>
+          <button class="btn btn-outline btn-sm" id="q-import">批量导入</button>
+        </div>
+        <div style="overflow:auto">
+        <table id="q-table">
+          <thead><tr><th>ID</th><th>题型</th><th>分类</th><th>难度</th><th>题干</th><th>操作</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        </div>
+        <div class="pager">
+          <span id="q-total"></span>
+          <button class="btn btn-outline btn-sm" id="q-prev">上一页</button>
+          <span id="q-page"></span>
+          <button class="btn btn-outline btn-sm" id="q-next">下一页</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-exams" class="hidden">
+      <div class="card">
+        <div class="card-title">创建答题场次</div>
+        <div class="filter-bar" style="align-items:flex-end">
+          <div class="form-item" style="margin:0"><label>场次名称</label><input id="e-title" style="width:220px" placeholder="如：2026年人工智能科普答题"></div>
+          <div class="form-item" style="margin:0"><label>总时长(分钟)</label><input id="e-dur" type="number" style="width:90px" value="60"></div>
+          <div class="form-item" style="margin:0"><label>单选题数(1分)</label><input id="e-sc" type="number" style="width:80px" value="20"></div>
+          <div class="form-item" style="margin:0"><label>多选题数(2分)</label><input id="e-mc" type="number" style="width:80px" value="30"></div>
+          <div class="form-item" style="margin:0"><label>判断题数(1分)</label><input id="e-jc" type="number" style="width:80px" value="20"></div>
+          <button class="btn btn-sm" id="e-create">创建</button>
+        </div>
+        <div class="tip">当前默认配置：70题满分100分。创建后为“未开始”状态，点击“开始”后选手方可进入。</div>
+      </div>
+      <div class="card">
+        <div class="card-title">场次列表</div>
+        <table id="e-table">
+          <thead><tr><th>ID</th><th>名称</th><th>配置</th><th>状态</th><th>交卷/参加</th><th>平均分</th><th>操作</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="card hidden" id="res-card">
+        <div class="card-title" id="res-title">成绩明细</div>
+        <div style="overflow:auto">
+        <table id="res-table">
+          <thead><tr><th>排名</th><th>姓名</th><th>手机号</th><th>得分</th><th>交卷时间</th><th>切屏次数</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-account" class="hidden">
+      <div class="card" style="max-width:400px">
+        <div class="card-title">修改管理密码</div>
+        <div class="form-item"><label>原密码</label><input id="p-old" type="password"></div>
+        <div class="form-item"><label>新密码（6-32位）</label><input id="p-new" type="password"></div>
+        <div class="error-msg" id="p-err"></div>
+        <button class="btn" id="p-save">保存</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 题目编辑弹窗 -->
+<div class="modal-mask hidden" id="q-modal">
+  <div class="modal">
+    <h3 id="qm-title">新增题目</h3>
+    <div class="form-item"><label>题型</label>
+      <select id="qm-type"><option value="single">单选题</option><option value="multi">多选题</option><option value="judge">判断题</option></select>
+    </div>
+    <div class="form-item"><label>分类</label>
+      <select id="qm-cat">
+        <option value="lyg_policy">连云港政策</option>
+        <option value="ai_office">AI办公科普</option>
+        <option value="ai_general">通用AI常识</option>
+        <option value="other">其他</option>
+      </select>
+    </div>
+    <div class="form-item"><label>难度</label>
+      <select id="qm-diff"><option value="1">基础</option><option value="2" selected>进阶</option><option value="3">挑战</option></select>
+    </div>
+    <div class="form-item"><label>题干</label><textarea id="qm-stem" rows="3"></textarea></div>
+    <div class="form-item"><label>选项（勾选正确答案；判断题自动为“正确/错误”两个选项，勾选其一）</label>
+      <div id="qm-opts"></div>
+      <button class="btn btn-outline btn-sm" id="qm-addopt" style="margin-top:8px">+ 添加选项</button>
+    </div>
+    <div class="form-item"><label>解析（交卷后向选手展示）</label><textarea id="qm-exp" rows="2"></textarea></div>
+    <div class="error-msg" id="qm-err"></div>
+    <div class="actions">
+      <button class="btn btn-outline" id="qm-cancel">取消</button>
+      <button class="btn" id="qm-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 批量导入弹窗 -->
+<div class="modal-mask hidden" id="im-modal">
+  <div class="modal">
+    <h3>批量导入题目（JSON）</h3>
+    <div class="tip" style="margin-bottom:8px">格式：<code>[{"type":"single","category":"ai_office","difficulty":1,"stem":"…","options":["A","B","C","D"],"answer":[0],"explanation":"…"}]</code>，多选题 answer 至少2个下标，判断题 options 为 ["正确","错误"]。</div>
+    <textarea id="im-text" rows="12" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-family:Consolas,monospace;font-size:12.5px"></textarea>
+    <div class="error-msg" id="im-err"></div>
+    <div class="actions">
+      <button class="btn btn-outline" id="im-cancel">取消</button>
+      <button class="btn" id="im-go">导入</button>
+    </div>
+  </div>
+</div>
+
+<script src="/admin.js"></script>
+</body>
+</html>
