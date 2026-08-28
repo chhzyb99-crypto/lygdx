@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "description": "人工智能科普答题系统 - 连云港市住房和城乡建设局",
   "scripts": {
-    "start": "node server/app.js"
+    "start": "node server/app.js",
+    "build": "echo \"Build skipped - Workers project\""
   },
   "engines": {
     "node": ">=22.13"
