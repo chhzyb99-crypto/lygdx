@@ -985,7 +985,7 @@ const JS_ADMIN = `/* 管理后台逻辑 */
         if (e.status === 'running') ops = '<button class="btn btn-danger btn-sm" data-end="' + e.id + '">结束</button> ';
         ops += '<button class="btn btn-outline btn-sm" data-res="' + e.id + '" data-rt="' + esc(e.title) + '">成绩</button> ' +
           '<a class="btn btn-outline btn-sm" href="/api/admin/exams/' + e.id + '/export" style="text-decoration:none">导出CSV</a>';
-        var stTxt = e.start_time ? esc(e.start_time) : '-';
+        var stTxt = e.start_time ? esc(String(e.start_time).replace('T', ' ')) : '-';
         html += '<tr><td>' + e.id + '</td><td>' + esc(e.title) + '</td>' +
           '<td>' + e.single_count + '单+' + e.multi_count + '多+' + e.judge_count + '判 / ' + e.duration_min + '分钟</td>' +
           '<td>' + stTxt + '</td>' +
