@@ -73,12 +73,13 @@
         var right = '';
         var timeInfo = '';
         if (e.start_time) {
-          var st = new Date(String(e.start_time).replace(/-/g, '/')).getTime();
+          var st = parseTime(e.start_time);
           var nowMs = Date.now();
+          var dispTime = String(e.start_time).replace('T', ' ');
           if (nowMs < st) {
-            timeInfo = '<div class="meta" style="color:#0066CC">开始时间：' + e.start_time + '（未开始）</div>';
+            timeInfo = '<div class="meta" style="color:#0066CC">开始时间：' + dispTime + '（未开始）</div>';
           } else {
-            timeInfo = '<div class="meta" style="color:#1D9E75">开始时间：' + e.start_time + '</div>';
+            timeInfo = '<div class="meta" style="color:#1D9E75">开始时间：' + dispTime + '</div>';
           }
         }
         if (e.myAttempt && e.myAttempt.submitted) {
@@ -95,9 +96,12 @@
         b.onclick = function () {
           var st = b.getAttribute('data-st');
           if (st) {
-            var stMs = new Date(st.replace(/-/g, '/')).getTime();
+            var stMs = parseTime(st);
             if (Date.now() < stMs) {
-              waitExam(b.getAttribute('data-go'), st);
+              var diff = Math.floor((stMs - Date.now()) / 1000);
+              var mm = Math.floor(diff / 60);
+              var ss = diff % 60;
+              alert('距开始还有 ' + mm + ' 分 ' + ss + ' 秒，请稍后再试');
               return;
             }
           }
@@ -296,34 +300,10 @@
 
   $('btn-back').onclick = function () { loadExams(); };
 
-  /* ---------- 考前等待 ---------- */
-  var waitTimer = null;
-  function waitExam(examId, startTime) {
-    show('scr-wait');
-    updateWait(examId, startTime);
-    clearInterval(waitTimer);
-    waitTimer = setInterval(function () { updateWait(examId, startTime); }, 1000);
+  /* ---------- 时间解析 ---------- */
+  function parseTime(s) {
+    return new Date(String(s).replace(/-/g, '/').replace('T', ' ')).getTime();
   }
-  function updateWait(examId, startTime) {
-    var st = new Date(String(startTime).replace(/-/g, '/')).getTime();
-    var nowMs = Date.now();
-    if (nowMs >= st) {
-      clearInterval(waitTimer);
-      startExam(examId);
-      return;
-    }
-    var diff = Math.max(0, Math.floor((st - nowMs) / 1000));
-    var dd = Math.floor(diff / 86400);
-    var hh = Math.floor((diff % 86400) / 3600);
-    var mm = Math.floor((diff % 3600) / 60);
-    var ss = diff % 60;
-    var txt = (dd > 0 ? (dd < 10 ? '0' : '') + dd + ':' : '') +
-      (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss;
-    $('wait-countdown').textContent = txt;
-    $('wait-title').textContent = '考试即将开始';
-    $('wait-tip').textContent = '开始时间：' + startTime + '，请耐心等待，时间到后自动进入答题';
-  }
-  $('btn-wait-back').onclick = function () { clearInterval(waitTimer); loadExams(); };
 
   api('GET', '/api/me').then(function (r) { if (r.ok) loadExams(); });
 })();
